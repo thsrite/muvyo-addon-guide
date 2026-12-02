@@ -43,7 +43,7 @@ python3 mv_addon.py verify <插件库目录>/plugins/<插件ID>
 
 ## 插件仓库格式
 
-插件仓库就是一个公开 GitHub 仓库（或任意 https 静态站点）。这里只发布加密并签名后的插件产物：不上传 `src/`、明文入口 JS 或源码压缩包，不使用 `--no-encrypt`。源码留在本地或独立的私有开发仓库。公开的 manifest、README 和图标用于安装说明与展示，不要在其中夹带源码或凭据。推荐结构（见 [template/](../template/)）：
+插件仓库**仅支持 GitHub 仓库**（公开或带访问令牌的私有 GitHub 仓库；不支持 Gitee、GitLab 或任意自建静态站点）。这里只发布加密并签名后的插件产物：不上传 `src/`、明文入口 JS 或源码压缩包，不使用 `--no-encrypt`。源码留在本地或独立的私有开发仓库。公开的 manifest、README 和图标用于安装说明与展示，不要在其中夹带源码或凭据。推荐结构（见 [template/](../template/)）：
 
 ```
 .gitignore                  src/、muvyo-signing.json、mv_addon.py
@@ -90,7 +90,7 @@ plugins/
 - `path`：插件目录，相对仓库根目录。
 - 最多 500 个插件，插件 ID 不能重复。
 
-用户在 Muvyo 里填 GitHub 仓库地址（`https://github.com/alice/muvyo-addons`）会自动读取默认分支根目录的 `index.json`；也可以直接填 `index.json` 的完整 https 地址。
+用户在 Muvyo 里填写 GitHub 仓库地址（支持 `alice/muvyo-addons`、`https://github.com/alice/muvyo-addons`、`https://raw.githubusercontent.com/alice/muvyo-addons/HEAD/index.json` 或带 HTTPS 加速前缀的 GitHub 地址）会自动读取默认分支根目录的 `index.json`；私有 GitHub 仓库可在表单单独填 Token，或写作 `ghp_xxx@alice/muvyo-addons`（Muvyo 会拆分并加密保存 Token，不落明文）。添加或修改仓库时 Muvyo 会先拉取 `index.json` 做结构与签名预检，不可达或非 GitHub 地址会直接拒绝。
 
 安装时 Muvyo 先读 `signature.json`，再按签名里列出的文件逐个下载并核对，任何一个文件对不上都拒绝安装。
 

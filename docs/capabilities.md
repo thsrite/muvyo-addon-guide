@@ -433,7 +433,7 @@ return { error: { kind: 'rejected', message: '积分不足' } };
 
 ```js
 {
-  url: mv.service.replace(/\/+$/, "") + "/media/v1001/1.mp4",   // 用户填的服务地址上的文件
+  url: mv.service.replace(/\/+$/, "") + "/media/v1001/1.mp4",   // 用户填的服务地址或已获准域名上的媒体/清单地址
   headers: { "Authorization": "Bearer " + mv.config.api_key },   // 可选：取视频要带的请求头，≤ 20 个
   media: {                                          // 可选：帮助播放器提前判断能不能直接播放
     container: "mp4",
@@ -441,17 +441,61 @@ return { error: { kind: 'rejected', message: '积分不足' } };
     duration: 120,
     video: { codec: "h264", width: 1920, height: 1080 },
     audio: { codec: "aac", channels: 2 }
-  }
+  },
+  direct_play: false,                               // 可选（别名 directPlay）：默认 false 走 Muvyo 中转；满足安全条件时设为 true 可 302 播放器直连
+  decrypt: {                                        // 可选：层 1 声明式流解密，插件算好密钥，Muvyo 宿主实时流式解密
+    version: 1,                                     // 可选，默认 1
+    algorithm: "aes-128-ctr",                       // 必填（别名 algo），见下表
+    key: "<Base64 密钥>",                           // 必填（别名 keyBase64）
+    iv: "<Base64 IV/Nonce>",                        // 必填（别名 ivBase64 / nonce；xor 可省略）
+    offset: 0,                                      // 可选，跳过密文开头的私有头字节数（≤ 16 MiB）
+    plain_length: 12345678                          // 可选（别名 plainLength），声明明文总字节数
+  },
+  inline_playlist: "#EXTM3U\n..."                   // 可选（别名 inlinePlaylist）：内联合成的 HLS 清单文本（≤ 512 KiB）
 }
 ```
 
 播放地址可能有时效，Muvyo 只复用 60 秒。
 
-`url` 可以是视频文件，也可以是 HLS 播放列表（`.m3u8`）。给播放列表时把 `media.container` 写成 `"m3u8"`，客户端才会按 HLS 打开。Muvyo 会读出播放列表，把里面的子播放列表、分片和解密密钥地址都换成 Muvyo 自己的转接地址，播放器只和 Muvyo 通信，`headers` 也会带上。播放列表来自已获准的域名（`permissions.domains` 或管理员配置的 `permissions.user_domains`）时，每一段同样只能访问已获准的域名；播放列表来自用户填的服务地址时，视为用户自己的服务担保，里面引用的分片可以在其它公网地址上（仍只连公网、只收媒体类型）。限制：
+`url` 可以是视频文件，也可以是 HLS 播放列表（`.m3u8`）。给播放列表时把 `media.container` 写成 `"m3u8"`，客户端才会按 HLS 打开。Muvyo 会读出播放列表，把里面的子播放列表、分片和解密密钥地址都换成 Muvyo 自己的转接地址，播放器只和 Muvyo 通信，`headers` 也会带上（**子播放列表、分片或密钥与主清单不同源时，Muvyo 会自动剥离 `Authorization`、`Cookie`、`Proxy-Authorization` 等凭据头**）。播放列表来自已获准的域名（`permissions.domains` 或管理员配置的 `permissions.user_domains`）时，每一段同样只能访问已获准的域名；播放列表来自用户填的服务地址时，视为用户自己的服务担保，里面引用的分片可以在其它公网地址上（仍只连公网、只收媒体类型）。限制：
 
 - 分片必须返回媒体类型（如 `video/mp2t`、`video/mp4`），解密密钥不超过 4 KB；
-- 播放列表里只能是 `http(s)` 地址，出现 `skd://`、`data:` 等地址时整份不播放；
+- 播放列表里的分片与子清单只能是 `http(s)` 地址，出现 `skd://` 等非常规协议时整份不播放；`#EXT-X-KEY` 额外允许 `≤ 256` 字节的 `data:` URI（例如内嵌 16 字节 AES-128 密钥），原样保留给播放器；
 - 不支持 DASH（`.mpd`）。
+
+#### 条件 302 播放器直连（`direct_play`）
+
+默认 `direct_play: false`，媒体流量经 Muvyo 中转。当视频本身已是公网直连地址、不需要 Muvyo 代理流量时，可显式返回 `direct_play: true`（或 `directPlay: true`）。Muvyo 会在同时满足以下全部安全条件时返回 `302` 让播放器直连上游，否则自动回落为 Muvyo 中转：
+
+- 未返回 `decrypt`、未返回 `inline_playlist`、未带任何自定义 `headers`；
+- 非 HLS / `.m3u8` / `.m3u` 播放列表；
+- `url` 为公网 `https://` 地址，不含用户名密码，不指向内网 / 回环 IP，也不是插件的 `permissions.service` 自建服务地址；
+- Muvyo 未启用系统出站代理。
+
+#### 声明式流解密（`decrypt`，Vyo 与 Emby 反代共用）
+
+当上游流使用标准对称算法加密（或带固定私有文件头）时，插件在 `contentPlay` 中计算并返回 `decrypt` 参数，由 Muvyo Rust 宿主边下边解，不经沙箱搬运媒体字节。密钥材料不会写入日志或响应体。
+
+| `algorithm` | `key` 字节数 | `iv` / `nonce` 字节数 | 支持播放器任意拖动（Range） |
+| --- | --- | --- | --- |
+| `aes-128-ctr` | 16 | 16 | 是 |
+| `aes-256-ctr` | 32 | 16 | 是 |
+| `aes-128-cbc` | 16 | 16 | 否（按顺序整段流式解密） |
+| `aes-256-cbc` | 32 | 16 | 否（按顺序整段流式解密） |
+| `chacha20` | 32 | 12（自动前补 4B 小端计数器 0）或 16 | 是 |
+| `xor` | 1～256（循环异或） | 可省略 | 是 |
+
+- `offset`：可选，跳过密文开头最多 16 MiB 的私有头，明文第 0 字节对应上游密文第 `offset` 字节。
+- `plain_length`：可选，声明明文总字节数，用于校正 `Content-Length` 与 `Content-Range`。
+- 需要返回加密流的插件在旧版 Muvyo 上不会识别 `decrypt`，建议在 manifest 中声明相应的 `min_mv_version`。
+
+#### 内联合成 HLS 清单（`inline_playlist`）
+
+当目标站点不直接提供 `.m3u8` 链接、或需要在插件中动态拼接分片与内嵌密钥（如 `#EXT-X-KEY:METHOD=AES-128,URI="data:application/octet-stream;base64,..."`）时，可直接在 `contentPlay` 返回 `inline_playlist`（或 `inlinePlaylist`）：
+
+- 必须以 `#EXTM3U` 开头，UTF-8 大小不超过 512 KiB；
+- `url` 仍需提供，作为清单内相对分片 URI 的解析基准地址（并遵循与普通 HLS 相同的域名与权限约束）；
+- 存在 `inline_playlist` 时无需将 `media.container` 重复设为其它封装，Muvyo 会按 HLS 清单重写并转接全部分片。
 
 ---
 

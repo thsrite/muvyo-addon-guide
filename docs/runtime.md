@@ -38,7 +38,7 @@ res.url          // 跟随跳转后的最终地址
 res.proxied      // 这次实际是否经了系统代理
 ```
 
-- 只能访问 manifest `permissions.domains` 里、且管理员确认过的地址，以及用户填写的服务地址（`permissions.service`）；否则抛出「插件未获准访问 …」。
+- 只能访问 manifest `permissions.domains` 里经管理员确认过的地址、管理员通过 `permissions.user_domains` 在插件设置中追加的公网域名，以及用户填写的服务地址（`permissions.service`）；否则抛出「插件未获准访问 …」。
 - 最多跟随 3 次跳转，每一跳都重新检查权限。
 - **跳到别的网站**（协议、域名或端口变了）时只带通用请求头：`Accept`、`Accept-Language`、`Accept-Encoding`、`User-Agent`、`Content-Type`。`Cookie`、`Authorization` 和你自定义的头（`X-Api-Key`、`Token` 等）都不会带过去，需要的话在最终地址上重新请求。带着请求正文的跳转（307 / 308）只能留在同一个网站，跳到别的网站直接失败，避免把登录用的账号密码发给跳转目标。
 - 响应是 `gzip` / `deflate` 压缩的会自动解压，`res.body` 就是解压后的内容（`content-encoding` 头随之去掉）；解压后同样 ≤ 4 MB。
@@ -356,7 +356,7 @@ if (mv.flaresolverr.available) {
 
 - `mv.fetch` 与代理：用户网络里用了透明代理（域名被解析成 198.18.x）时请求交给透明代理转发；用户在 Muvyo「系统设置」里填了代理时，**请求写了 `proxy: true` 才**经这个代理发出（没写就直连）。两种情况都只能访问 `domains` 里的网站，指向局域网的域名会被拒绝。服务地址填的是局域网地址时直连。
 - 插件连不到 FlareSolverr，也拿不到它的地址：请求由 Muvyo 拼好发给它，只用 `request.get`，不接受代理、会话、下载等参数（只能传 `url`、`max_timeout`、`cookies`）。
-- 要打开的网址必须在 `permissions.domains` 里、解析到公网；FlareSolverr 最终停在的地址也必须在获准的域名里，否则整页不交给插件。
+- 要打开的网址必须在已获准的域名里（`permissions.domains` 或管理员配置的 `permissions.user_domains`）且解析到公网；FlareSolverr 最终停在的地址也必须在获准的域名里，否则整页不交给插件。
 - 每次调用最多 5 次，与 `mv.fetch` 共用每分钟联网上限；单次调用的执行时限照常，FlareSolverr 慢时记得调大插件设置里的「单次执行时限」。
 - 没填 FlareSolverr 时 `available` 为 `false`，直接调用会抛「插件设置里还没有填写 FlareSolverr 地址」。
 - 不要把 FlareSolverr 声明成 `permissions.service`：Muvyo 会拒绝把它当服务地址。

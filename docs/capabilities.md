@@ -341,7 +341,7 @@ return { error: { kind: 'rejected', message: '积分不足' } };
 
 内容源不是用来聚合第三方视频站的：不要把它写成去抓取、解析别人网站上的影视作品，这类插件违反 [开发者协议与内容政策](policy.md)。
 
-视频和图片由 Muvyo 按插件的联网权限代为请求：播放地址、封面地址应当来自用户填的服务地址；确实要从别的域名取（比如服务把封面放在单独的图片域名上），要写进 `permissions.domains` 并在安装时由用户确认。
+视频和图片由 Muvyo 按插件的联网权限代为请求：播放地址、封面地址应当来自用户填的服务地址；确实要从别的域名取（比如服务把封面放在单独的图片域名上），要写进 `permissions.domains` 并在安装时由用户确认；若需由管理员在设置页自行补充外部公网域名，可声明 `permissions.user_domains`（见 [manifest](manifest.md#permissions-联网权限)）。
 
 ### 声明
 
@@ -366,7 +366,11 @@ return { error: { kind: 'rejected', message: '积分不足' } };
     {
       id: "v1001",                     // 必填：字母、数字、下划线、短横线，≤ 128
       title: "示例作品",
+      year: 2024,                      // 可选：首播 / 上映年份（1900–2100），未知为 0
+      tmdb_id: 12345,                  // 可选：TMDB 编号，未知为 0
+      media_type: "tv",                // 可选："movie" / "tv"，帮助服务端与 Emby 客户端准确识别类型
       poster: "https://img.example.com/v1001.jpg",
+      backdrop: "https://img.example.com/v1001-bg.jpg", // 可选：背景横图地址
       description: "简介",
       episode_count: 24,
       remark: "4K",                    // 角标文字，≤ 100
@@ -400,7 +404,11 @@ return { error: { kind: 'rejected', message: '积分不足' } };
 ```js
 {
   title: "示例作品",
+  year: 2024,                          // 可选：年份
+  tmdb_id: 12345,                      // 可选：TMDB 编号（提供后直接精确补全）
+  media_type: "tv",                    // 可选："movie" / "tv"
   poster: "https://...",
+  backdrop: "https://...",             // 可选：背景横图地址
   description: "简介",
   episode_count: 24,
   tags: ["剧情"],
@@ -413,6 +421,13 @@ return { error: { kind: 'rejected', message: '积分不足' } };
   ]
 }
 ```
+
+**服务端自动 TMDB 补全与 Emby 投影**：如果用户已在 Muvyo 配置 TMDB，服务端会在返回 `contentDetail` 前按插件给出的 `tmdb_id` 或清洗后的标题、年份自动补全**缺失的** `tmdb_id`、`year`、`description`、`rating`、`tags`、`poster`、`backdrop` 与 `people`：
+
+- 只填补空缺，**绝不覆盖**插件已经返回的字段；
+- 补全结果在服务端缓存 7 天（含未命中缓存），单次请求 4 秒超时静默降级，不拖慢播放；
+- TMDB 官图（`https://image.tmdb.org/t/p/...`）由服务端自动代理，无需插件把 TMDB 写进 `permissions.domains`；
+- Vyo 与 Emby 兼容接口会自动透出 `ProductionYear`、`ProviderIds.Tmdb` 与背景图，让 Emby 客户端按标准剧集 / 电影卡片展示。
 
 ### contentPlay({ id, episode })
 
@@ -432,7 +447,7 @@ return { error: { kind: 'rejected', message: '积分不足' } };
 
 播放地址可能有时效，Muvyo 只复用 60 秒。
 
-`url` 可以是视频文件，也可以是 HLS 播放列表（`.m3u8`）。给播放列表时把 `media.container` 写成 `"m3u8"`，客户端才会按 HLS 打开。Muvyo 会读出播放列表，把里面的子播放列表、分片和解密密钥地址都换成 Muvyo 自己的转接地址，播放器只和 Muvyo 通信，`headers` 也会带上。播放列表来自插件声明的域名时，每一段同样只能访问声明并经确认的域名；播放列表来自用户填的服务地址时，视为用户自己的服务担保，里面引用的分片可以在其它公网地址上（仍只连公网、只收媒体类型）。限制：
+`url` 可以是视频文件，也可以是 HLS 播放列表（`.m3u8`）。给播放列表时把 `media.container` 写成 `"m3u8"`，客户端才会按 HLS 打开。Muvyo 会读出播放列表，把里面的子播放列表、分片和解密密钥地址都换成 Muvyo 自己的转接地址，播放器只和 Muvyo 通信，`headers` 也会带上。播放列表来自已获准的域名（`permissions.domains` 或管理员配置的 `permissions.user_domains`）时，每一段同样只能访问已获准的域名；播放列表来自用户填的服务地址时，视为用户自己的服务担保，里面引用的分片可以在其它公网地址上（仍只连公网、只收媒体类型）。限制：
 
 - 分片必须返回媒体类型（如 `video/mp2t`、`video/mp4`），解密密钥不超过 4 KB；
 - 播放列表里只能是 `http(s)` 地址，出现 `skd://`、`data:` 等地址时整份不播放；

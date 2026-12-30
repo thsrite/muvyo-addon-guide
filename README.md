@@ -23,6 +23,8 @@
 
 一个插件可以同时声明多种能力。详细的参数和返回格式见 [docs/capabilities.md](docs/capabilities.md)。
 
+开发 115 分享挂载的[智能补档搜索](docs/capabilities.md#115-智能补档)时，沿用 `search(query)` 的 `query.purpose === "subscription"` 分支。普通订阅也用这个值，插件不能靠它单独识别补档。
+
 插件还可以申请使用 Muvyo 已配好的服务：查询媒体库、读取 Telegram 频道、用机器人搜索、把资源推送给订阅、检查网盘分享、识别影视作品等，由管理员确认后生效，见 [docs/manifest.md](docs/manifest.md#permissionsmuvyo-使用-muvyo-的服务)。
 
 ## 五分钟上手

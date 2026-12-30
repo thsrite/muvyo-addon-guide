@@ -2,6 +2,8 @@
 
 演示查询上下文（`purpose`、`year`、`link_types`、订阅 `filters`）、TMDB 搜索、`modes: ["completed"]` 完结剧集、两页搜索、剩余执行时间提前收尾、按请求代理与超时、限流等待，以及账号信息。
 
+补档和普通订阅共用 `purpose: "subscription"`。本示例默认不支持 115。改写时，请在清单的 `capabilities.search.link_types`、`search` 的默认类型和类型检查中加入 `"115"`，并在 `toItem` 里返回带提取码的分享。详见 [115 智能补档的请求与返回示例](../../docs/capabilities.md#115-智能补档)。
+
 权限：`permissions.service` 允许管理员填写自己的服务地址；`domains: []`，不需要 `permissions.muvyo`。`proxy: true` 请求使用管理员配置的系统代理，没有代理时直连，不扩大网络授权。`timeout: 4` 限制单次请求总时长为 4 秒。
 
 基础能力最低支持版本：Muvyo 3.13.0。种子文件是新增能力，须配合包含种子接入改动的 Muvyo 使用；尚未发布版本号，不将 3.13.0 视为支持种子的承诺。旧版使用此示例时，从 `link_types` 移除 `torrent`，并让服务只返回其余类型。
